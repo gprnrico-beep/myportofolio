@@ -14,24 +14,33 @@ class MainAppTests(TestCase):
     def test_experience_page_and_content(self):
         Experience.objects.create(
             title="Uji Pengalaman",
-            category="internship",  # Opsi valid
+            category="internship",
             description="Deskripsi uji coba untuk unit test."
         )
+
         response = self.client.get(reverse('main:show_experience'))
+
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'experience.html')
-        self.assertContains(response, "Uji Pengalaman")
 
+    # Memastikan elemen frontend dan endpoint API tersedia
+        self.assertContains(response, 'experience-container')
+        self.assertContains(response, '/api/v1/experience/')
     def test_projects_page_and_content(self):
         Project.objects.create(
             title="Uji Proyek",
             category="Test Category",
             description="Deskripsi uji coba proyek."
         )
+
         response = self.client.get(reverse('main:show_projects'))
+
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'projects.html')
-        self.assertContains(response, "Uji Proyek")
+
+    # Memastikan elemen frontend dan endpoint API tersedia
+        self.assertContains(response, 'id="grid"')
+        self.assertContains(response, '/api/v1/projects/')
 
     def test_get_experiences_json(self):
         Experience.objects.create(

@@ -1,51 +1,254 @@
+
 {% extends 'base.html' %}
 
 {% block content %}
 <main class="container" style="margin-top: 3rem; margin-bottom: 3rem;">
     <section class="projects-section">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
-            <h2 class="section-title" style="margin: 0;">Experience</h2>
-            <a href="{% url 'main:create_experience' %}" class="project-search__button" style="text-decoration: none;">
-                + Tambah Pengalaman
-            </a>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2rem;">
+            <h2 class="section-title" style="margin:0;">Experience</h2>
         </div>
 
-        {% if messages %}
-            {% for message in messages %}
-                <div style="padding: 12px; margin-bottom: 20px; border-radius: 6px; background-color: #198754; color: white;">
-                    {{ message }}
-                </div>
-            {% endfor %}
-        {% endif %}
-        
-        {% if experience_list %}
-            <div class="projects-grid">
-                {% for exp in experience_list %}
-                    <article class="project-card">
-                        <h3>{{ exp.title }}</h3>
-                        <p style="font-weight: bold; color: #888; margin-bottom: 8px;">{{ exp.get_category_display }}</p>
-                        <p>{{ exp.description }}</p>
+        <input
+            type="text"
+            id="experience-search"
+            placeholder="Cari pengalaman..."
+            style="padding:10px; width:100%; margin-bottom:20px;"
+        >
 
-                        <div style="display: flex; gap: 8px; margin-top: 15px;">
-                            <a href="{% url 'main:update_experience' exp.id %}" class="project-search__button" style="background-color: #ffc107; color: #000; text-decoration: none; padding: 6px 12px; font-size: 0.85rem;">
-                                Edit
-                            </a>
-                            
-                            <form method="POST" action="{% url 'main:delete_experience' exp.id %}" onsubmit="return confirm('Apakah Anda yakin ingin menghapus pengalaman ini?');" style="display: inline;">
-                                {% csrf_token %}
-                                <button type="submit" class="project-search__button" style="background-color: #dc3545; padding: 6px 12px; font-size: 0.85rem; cursor: pointer;">
-                                    Hapus
-                                </button>
-                            </form>
-                        </div>
-                    </article>
-                {% endfor %}
-            </div>
-        {% else %}
-            <div class="empty-state" style="text-align: center; padding: 3rem; border: 2px dashed #ccc; border-radius: 8px;">
-                <p>Belum ada pengalaman yang ditambahkan.</p>
-            </div>
-        {% endif %}
+        <form id="experience-form" style="margin-bottom:2rem; padding:1rem; border:1px solid #ccc; border-radius:8px;">
+            {% csrf_token %}
+            <h3 id="form-title">Tambah Pengalaman</h3>
+
+            <input type="text" id="exp-title" placeholder="Judul pengalaman" required
+                style="display:block; width:100%; padding:10px; margin-bottom:10px;">
+
+            <select id="exp-category" required
+                style="display:block; width:100%; padding:10px; margin-bottom:10px;">
+                <option value="">Pilih kategori</option>
+                <option value="internship">Internship</option>
+                <option value="research">Research</option>
+                <option value="volunteer">Volunteer</option>
+                <option value="part-time">Part-time</option>
+                <option value="full-time">Full-time</option>
+                <option value="freelance">Freelance</option>
+            </select>
+
+            <textarea id="exp-description" placeholder="Deskripsi pengalaman" required
+                style="display:block; width:100%; padding:10px; margin-bottom:10px;"></textarea>
+
+            <input type="url" id="exp-thumbnail" placeholder="URL thumbnail (opsional)"
+                style="display:block; width:100%; padding:10px; margin-bottom:10px;">
+
+            <input type="date" id="exp-ended-at"
+                style="display:block; width:100%; padding:10px; margin-bottom:10px;">
+
+            <button type="submit" class="project-search__button">Simpan</button>
+            <button type="button" id="cancel-edit" style="display:none;">Batal</button>
+            <p id="form-message"></p>
+        </form>
+
+        <div id="experience-container" class="projects-grid">
+            <p>Memuat pengalaman...</p>
+        </div>
     </section>
 </main>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const API_URL = "/api/v1/experience/";
+    const container = document.getElementById("experience-container");
+    const form = document.getElementById("experience-form");
+    const searchInput = document.getElementById("experience-search");
+    const message = document.getElementById("form-message");
+
+    let editingId = null;
+    let experiences = [];
+
+    function getCSRFToken() {
+        return document.querySelector(
+            "[name=csrfmiddlewaretoken]"
+        ).value;
+    }
+
+    async function apiRequest(url, method = "GET", data = null) {
+        const options = {
+            method,
+            headers: {
+                "Content-Type": "application/json",
+            },
+        };
+
+        if (method !== "GET") {
+            options.headers["X-CSRFToken"] = getCSRFToken();
+        }
+
+        if (data) {
+            options.body = JSON.stringify(data);
+        }
+
+        const response = await fetch(url, options);
+
+        if (response.status === 204) {
+            return null;
+        }
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(JSON.stringify(result));
+        }
+
+        return result;
+    }
+
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, char => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#039;"
+        })[char]);
+    }
+
+    async function loadExperiences(keyword = "") {
+        try {
+            const url = keyword
+                ? `${API_URL}?title=${encodeURIComponent(keyword)}`
+                : API_URL;
+
+            experiences = await apiRequest(url);
+            renderExperiences(experiences);
+        } catch (error) {
+            container.textContent = "Gagal memuat pengalaman: " + error.message;
+        }
+    }
+
+    function renderExperiences(data) {
+        container.innerHTML = "";
+
+        if (!data || data.length === 0) {
+            container.textContent = "Belum ada pengalaman yang ditambahkan.";
+            return;
+        }
+
+        data.forEach(exp => {
+            const card = document.createElement("article");
+            card.className = "project-card";
+
+            card.innerHTML = `
+                <h3>${escapeHTML(exp.title)}</h3>
+                <p style="font-weight:bold; color:#888; margin-bottom:8px;">
+                    ${escapeHTML(exp.category)}
+                </p>
+                <p>${escapeHTML(exp.description)}</p>
+
+                <p>
+                    ${exp.is_ongoing ? "Sedang berlangsung" :
+                    exp.ended_at ? "Selesai: " + escapeHTML(exp.ended_at.slice(0, 10)) : ""}
+                </p>
+
+                <div style="display:flex; gap:8px; margin-top:15px; flex-wrap:wrap;">
+                    <button type="button" data-action="star" data-id="${escapeHTML(exp.id)}">
+                        ${exp.is_starred ? "★" : "☆"} ${exp.star_count}
+                    </button>
+
+                    <button type="button" data-action="edit" data-id="${escapeHTML(exp.id)}"
+                        style="background:#ffc107; color:#000;">
+                        Edit
+                    </button>
+
+                    <button type="button" data-action="delete" data-id="${escapeHTML(exp.id)}"
+                        style="background:#dc3545; color:white;">
+                        Hapus
+                    </button>
+                </div>
+            `;
+
+            container.appendChild(card);
+        });
+    }
+
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+
+        const data = {
+            title: document.getElementById("exp-title").value,
+            category: document.getElementById("exp-category").value,
+            description: document.getElementById("exp-description").value,
+            thumbnail: document.getElementById("exp-thumbnail").value || null,
+            ended_at: document.getElementById("exp-ended-at").value || null,
+        };
+
+        try {
+            if (editingId) {
+                await apiRequest(`${API_URL}${editingId}/`, "PATCH", data);
+                message.textContent = "Pengalaman berhasil diperbarui.";
+            } else {
+                await apiRequest(API_URL, "POST", data);
+                message.textContent = "Pengalaman berhasil ditambahkan.";
+            }
+
+            resetForm();
+            await loadExperiences(searchInput.value);
+        } catch (error) {
+            message.textContent = "Gagal menyimpan: " + error.message;
+        }
+    });
+
+    container.addEventListener("click", async event => {
+        const button = event.target.closest("button[data-action]");
+        if (!button) return;
+
+        const id = button.dataset.id;
+        const action = button.dataset.action;
+        const exp = experiences.find(item => item.id === id);
+
+        try {
+            if (action === "star") {
+                await apiRequest(`${API_URL}${id}/star/`, "POST");
+                await loadExperiences(searchInput.value);
+            }
+
+            if (action === "edit" && exp) {
+                editingId = id;
+                document.getElementById("form-title").textContent = "Edit Pengalaman";
+                document.getElementById("exp-title").value = exp.title;
+                document.getElementById("exp-category").value = exp.category;
+                document.getElementById("exp-description").value = exp.description;
+                document.getElementById("exp-thumbnail").value = exp.thumbnail || "";
+                document.getElementById("exp-ended-at").value =
+                    exp.ended_at ? exp.ended_at.slice(0, 10) : "";
+                document.getElementById("cancel-edit").style.display = "inline-block";
+
+                form.scrollIntoView({ behavior: "smooth" });
+            }
+
+            if (action === "delete") {
+                if (!confirm("Yakin ingin menghapus pengalaman ini?")) return;
+
+                await apiRequest(`${API_URL}${id}/`, "DELETE");
+                await loadExperiences(searchInput.value);
+            }
+        } catch (error) {
+            alert("Permintaan gagal: " + error.message);
+        }
+    });
+
+    function resetForm() {
+        form.reset();
+        editingId = null;
+        document.getElementById("form-title").textContent = "Tambah Pengalaman";
+        document.getElementById("cancel-edit").style.display = "none";
+    }
+
+    document.getElementById("cancel-edit").addEventListener("click", resetForm);
+
+    searchInput.addEventListener("input", () => {
+        loadExperiences(searchInput.value);
+    });
+
+    loadExperiences();
+});
+</script>
 {% endblock %}
