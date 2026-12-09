@@ -1,254 +1,683 @@
 
 {% extends 'base.html' %}
+{% load static %}
 
 {% block content %}
-<main class="container" style="margin-top: 3rem; margin-bottom: 3rem;">
-    <section class="projects-section">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2rem;">
-            <h2 class="section-title" style="margin:0;">Experience</h2>
+<div
+    id="experience-page"
+    data-is-superuser="{{ request.user.is_superuser|yesno:'true,false' }}"
+    data-is-authenticated="{{ request.user.is_authenticated|yesno:'true,false' }}"
+>
+    <div class="experience-header">
+        <div>
+            <h1>Pengalaman</h1>
+            <p>Daftar pengalaman organisasi, pekerjaan, dan kegiatan saya.</p>
         </div>
 
+        {% if request.user.is_superuser %}
+        <button type="button" id="open-add-modal" class="btn-primary">
+            + Tambah Pengalaman
+        </button>
+        {% endif %}
+    </div>
+
+    <div class="experience-search">
         <input
-            type="text"
+            type="search"
             id="experience-search"
-            placeholder="Cari pengalaman..."
-            style="padding:10px; width:100%; margin-bottom:20px;"
+            placeholder="Cari pengalaman berdasarkan judul..."
+            autocomplete="off"
         >
+    </div>
 
-        <form id="experience-form" style="margin-bottom:2rem; padding:1rem; border:1px solid #ccc; border-radius:8px;">
-            {% csrf_token %}
-            <h3 id="form-title">Tambah Pengalaman</h3>
+    <div id="experience-loading" class="status-message">
+        Memuat data pengalaman...
+    </div>
 
-            <input type="text" id="exp-title" placeholder="Judul pengalaman" required
-                style="display:block; width:100%; padding:10px; margin-bottom:10px;">
+    <div id="experience-error" class="status-message error" hidden></div>
 
-            <select id="exp-category" required
-                style="display:block; width:100%; padding:10px; margin-bottom:10px;">
-                <option value="">Pilih kategori</option>
-                <option value="internship">Internship</option>
-                <option value="research">Research</option>
-                <option value="volunteer">Volunteer</option>
-                <option value="part-time">Part-time</option>
-                <option value="full-time">Full-time</option>
-                <option value="freelance">Freelance</option>
-            </select>
+    <div id="experience-empty" class="status-message" hidden>
+        Belum ada data pengalaman.
+    </div>
 
-            <textarea id="exp-description" placeholder="Deskripsi pengalaman" required
-                style="display:block; width:100%; padding:10px; margin-bottom:10px;"></textarea>
+    <div id="experience-container" class="experience-grid"></div>
+</div>
 
-            <input type="url" id="exp-thumbnail" placeholder="URL thumbnail (opsional)"
-                style="display:block; width:100%; padding:10px; margin-bottom:10px;">
+{% if request.user.is_superuser %}
+<!-- Modal tambah pengalaman -->
+<div id="experience-modal" class="modal-overlay" hidden>
+    <div class="modal-content" role="dialog" aria-modal="true"
+         aria-labelledby="modal-title">
 
-            <input type="date" id="exp-ended-at"
-                style="display:block; width:100%; padding:10px; margin-bottom:10px;">
-
-            <button type="submit" class="project-search__button">Simpan</button>
-            <button type="button" id="cancel-edit" style="display:none;">Batal</button>
-            <p id="form-message"></p>
-        </form>
-
-        <div id="experience-container" class="projects-grid">
-            <p>Memuat pengalaman...</p>
+        <div class="modal-header">
+            <h2 id="modal-title">Tambah Pengalaman</h2>
+            <button type="button" id="close-add-modal"
+                    class="modal-close" aria-label="Tutup">&times;</button>
         </div>
-    </section>
-</main>
+
+        <form id="experience-form">
+            {% csrf_token %}
+
+            <div class="form-group">
+                <label for="experience-title">Judul Pengalaman</label>
+                <input
+                    type="text"
+                    id="experience-title"
+                    name="title"
+                    maxlength="255"
+                    placeholder="Misalnya: Staff SOSPRO"
+                    required
+                >
+                <small class="field-error" data-error="title"></small>
+            </div>
+
+            <div class="form-group">
+                <label for="experience-category">Kategori</label>
+                <select id="experience-category" name="category" required>
+                    <option value="">Pilih kategori</option>
+                    {% for value, label in experience_categories %}
+                    <option value="{{ value }}">{{ label }}</option>
+                    {% endfor %}
+                    {% if not experience_categories %}
+                    <option value="internship">Internship</option>
+                    <option value="research">Research</option>
+                    <option value="volunteer">Volunteer</option>
+                    <option value="part-time">Part-time</option>
+                    <option value="full-time">Full-time</option>
+                    <option value="freelance">Freelance</option>
+                    {% endif %}
+                </select>
+                <small class="field-error" data-error="category"></small>
+            </div>
+
+            <div class="form-group">
+                <label for="experience-description">Deskripsi</label>
+                <textarea
+                    id="experience-description"
+                    name="description"
+                    rows="5"
+                    placeholder="Jelaskan pengalamanmu..."
+                    required
+                ></textarea>
+                <small class="field-error" data-error="description"></small>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" id="cancel-add"
+                        class="btn-secondary">Batal</button>
+                <button type="submit" id="submit-experience"
+                        class="btn-primary">Simpan</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<div id="toast-container" class="toast-container"
+     aria-live="polite"></div>
+
+<style>
+    .experience-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 24px;
+    }
+
+    .experience-header h1 {
+        margin-bottom: 6px;
+    }
+
+    .experience-header p {
+        color: #777;
+        margin: 0;
+    }
+
+    .experience-search {
+        margin-bottom: 24px;
+    }
+
+    .experience-search input {
+        width: 100%;
+        padding: 12px 14px;
+        border: 1px solid #ddd;
+        border-radius: 8px;
+        box-sizing: border-box;
+    }
+
+    .experience-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 20px;
+    }
+
+    .experience-card {
+        padding: 20px;
+        border: 1px solid #e5e5e5;
+        border-radius: 12px;
+        background: white;
+        overflow-wrap: anywhere;
+    }
+
+    .experience-card h3 {
+        margin: 0 0 10px;
+    }
+
+    .experience-category {
+        display: inline-block;
+        padding: 5px 10px;
+        border-radius: 20px;
+        background: #eef2ff;
+        color: #3949ab;
+        font-size: 12px;
+        margin-bottom: 12px;
+    }
+
+    .experience-description {
+        white-space: pre-wrap;
+        line-height: 1.6;
+    }
+
+    .experience-thumbnail {
+        width: 100%;
+        max-height: 180px;
+        object-fit: cover;
+        border-radius: 8px;
+        margin-bottom: 12px;
+    }
+
+    .experience-meta {
+        color: #777;
+        font-size: 13px;
+        margin-top: 12px;
+    }
+
+    .experience-actions {
+        margin-top: 16px;
+    }
+
+    .btn-primary, .btn-secondary, .star-button {
+        border: none;
+        border-radius: 7px;
+        padding: 10px 16px;
+        cursor: pointer;
+    }
+
+    .btn-primary {
+        background: #2563eb;
+        color: white;
+    }
+
+    .btn-secondary {
+        background: #e5e7eb;
+        color: #333;
+    }
+
+    .star-button {
+        background: #f3f4f6;
+        color: #333;
+    }
+
+    .star-button.active {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .status-message {
+        padding: 18px;
+        text-align: center;
+        color: #777;
+    }
+
+    .error {
+        color: #b91c1c;
+    }
+
+    .modal-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        background: rgba(0, 0, 0, .5);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 16px;
+    }
+
+    .modal-overlay[hidden] {
+        display: none;
+    }
+
+    .modal-content {
+        background: white;
+        width: 100%;
+        max-width: 500px;
+        max-height: 90vh;
+        overflow-y: auto;
+        padding: 24px;
+        border-radius: 12px;
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+    }
+
+    .modal-header h2 {
+        margin: 0;
+    }
+
+    .modal-close {
+        border: none;
+        background: transparent;
+        font-size: 28px;
+        cursor: pointer;
+    }
+
+    .form-group {
+        margin-bottom: 16px;
+    }
+
+    .form-group label {
+        display: block;
+        margin-bottom: 7px;
+        font-weight: 600;
+    }
+
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 11px;
+        border: 1px solid #ddd;
+        border-radius: 7px;
+        font: inherit;
+    }
+
+    .field-error {
+        display: block;
+        color: #b91c1c;
+        margin-top: 5px;
+    }
+
+    .modal-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+    }
+
+    .toast-container {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 2000;
+    }
+
+    .toast-message {
+        padding: 12px 18px;
+        margin-top: 8px;
+        border-radius: 8px;
+        color: white;
+        background: #333;
+        max-width: 320px;
+    }
+
+    .toast-message.success {
+        background: #15803d;
+    }
+
+    .toast-message.error {
+        background: #b91c1c;
+    }
+</style>
 
 <script>
-document.addEventListener("DOMContentLoaded", () => {
-    const API_URL = "/api/v1/experience/";
+document.addEventListener("DOMContentLoaded", function () {
+    const page = document.getElementById("experience-page");
+
+    const AJAX_URL = "{% url 'main:experience_ajax' %}";
+    const STAR_URL = "/api/v1/experience/";
+
+    const isSuperuser = page.dataset.isSuperuser === "true";
+    const isAuthenticated = page.dataset.isAuthenticated === "true";
+
     const container = document.getElementById("experience-container");
-    const form = document.getElementById("experience-form");
+    const loading = document.getElementById("experience-loading");
+    const empty = document.getElementById("experience-empty");
+    const error = document.getElementById("experience-error");
     const searchInput = document.getElementById("experience-search");
-    const message = document.getElementById("form-message");
+    const toastContainer = document.getElementById("toast-container");
 
-    let editingId = null;
-    let experiences = [];
+    const modal = document.getElementById("experience-modal");
+    const form = document.getElementById("experience-form");
 
-    function getCSRFToken() {
-        return document.querySelector(
-            "[name=csrfmiddlewaretoken]"
-        ).value;
+    let searchTimer = null;
+
+    function getCookie(name) {
+        const cookies = document.cookie ? document.cookie.split(";") : [];
+
+        for (const cookie of cookies) {
+            const item = cookie.trim();
+
+            if (item.startsWith(name + "=")) {
+                return decodeURIComponent(item.substring(name.length + 1));
+            }
+        }
+
+        return "";
     }
 
-    async function apiRequest(url, method = "GET", data = null) {
-        const options = {
-            method,
-            headers: {
-                "Content-Type": "application/json",
-            },
-        };
+    function showToast(message, type = "success") {
+        const toast = document.createElement("div");
+        toast.className = `toast-message ${type}`;
+        toast.textContent = message;
 
-        if (method !== "GET") {
-            options.headers["X-CSRFToken"] = getCSRFToken();
-        }
+        toastContainer.appendChild(toast);
 
-        if (data) {
-            options.body = JSON.stringify(data);
-        }
-
-        const response = await fetch(url, options);
-
-        if (response.status === 204) {
-            return null;
-        }
-
-        const result = await response.json();
-
-        if (!response.ok) {
-            throw new Error(JSON.stringify(result));
-        }
-
-        return result;
+        setTimeout(() => toast.remove(), 3500);
     }
 
-    function escapeHTML(value) {
-        return String(value ?? "").replace(/[&<>"']/g, char => ({
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#039;"
-        })[char]);
+    function setLoading(show) {
+        loading.hidden = !show;
     }
 
-    async function loadExperiences(keyword = "") {
-        try {
-            const url = keyword
-                ? `${API_URL}?title=${encodeURIComponent(keyword)}`
-                : API_URL;
-
-            experiences = await apiRequest(url);
-            renderExperiences(experiences);
-        } catch (error) {
-            container.textContent = "Gagal memuat pengalaman: " + error.message;
-        }
-    }
-
-    function renderExperiences(data) {
-        container.innerHTML = "";
-
-        if (!data || data.length === 0) {
-            container.textContent = "Belum ada pengalaman yang ditambahkan.";
-            return;
-        }
-
-        data.forEach(exp => {
-            const card = document.createElement("article");
-            card.className = "project-card";
-
-            card.innerHTML = `
-                <h3>${escapeHTML(exp.title)}</h3>
-                <p style="font-weight:bold; color:#888; margin-bottom:8px;">
-                    ${escapeHTML(exp.category)}
-                </p>
-                <p>${escapeHTML(exp.description)}</p>
-
-                <p>
-                    ${exp.is_ongoing ? "Sedang berlangsung" :
-                    exp.ended_at ? "Selesai: " + escapeHTML(exp.ended_at.slice(0, 10)) : ""}
-                </p>
-
-                <div style="display:flex; gap:8px; margin-top:15px; flex-wrap:wrap;">
-                    <button type="button" data-action="star" data-id="${escapeHTML(exp.id)}">
-                        ${exp.is_starred ? "★" : "☆"} ${exp.star_count}
-                    </button>
-
-                    <button type="button" data-action="edit" data-id="${escapeHTML(exp.id)}"
-                        style="background:#ffc107; color:#000;">
-                        Edit
-                    </button>
-
-                    <button type="button" data-action="delete" data-id="${escapeHTML(exp.id)}"
-                        style="background:#dc3545; color:white;">
-                        Hapus
-                    </button>
-                </div>
-            `;
-
-            container.appendChild(card);
+    function clearErrors() {
+        document.querySelectorAll(".field-error").forEach(element => {
+            element.textContent = "";
         });
     }
 
-    form.addEventListener("submit", async event => {
-        event.preventDefault();
+    function displayFormErrors(errors) {
+        clearErrors();
 
-        const data = {
-            title: document.getElementById("exp-title").value,
-            category: document.getElementById("exp-category").value,
-            description: document.getElementById("exp-description").value,
-            thumbnail: document.getElementById("exp-thumbnail").value || null,
-            ended_at: document.getElementById("exp-ended-at").value || null,
-        };
+        Object.entries(errors || {}).forEach(([field, messages]) => {
+            const errorElement = document.querySelector(
+                `[data-error="${field}"]`
+            );
 
-        try {
-            if (editingId) {
-                await apiRequest(`${API_URL}${editingId}/`, "PATCH", data);
-                message.textContent = "Pengalaman berhasil diperbarui.";
-            } else {
-                await apiRequest(API_URL, "POST", data);
-                message.textContent = "Pengalaman berhasil ditambahkan.";
+            if (errorElement) {
+                errorElement.textContent = messages
+                    .map(item => item.message)
+                    .join(" ");
             }
-
-            resetForm();
-            await loadExperiences(searchInput.value);
-        } catch (error) {
-            message.textContent = "Gagal menyimpan: " + error.message;
-        }
-    });
-
-    container.addEventListener("click", async event => {
-        const button = event.target.closest("button[data-action]");
-        if (!button) return;
-
-        const id = button.dataset.id;
-        const action = button.dataset.action;
-        const exp = experiences.find(item => item.id === id);
-
-        try {
-            if (action === "star") {
-                await apiRequest(`${API_URL}${id}/star/`, "POST");
-                await loadExperiences(searchInput.value);
-            }
-
-            if (action === "edit" && exp) {
-                editingId = id;
-                document.getElementById("form-title").textContent = "Edit Pengalaman";
-                document.getElementById("exp-title").value = exp.title;
-                document.getElementById("exp-category").value = exp.category;
-                document.getElementById("exp-description").value = exp.description;
-                document.getElementById("exp-thumbnail").value = exp.thumbnail || "";
-                document.getElementById("exp-ended-at").value =
-                    exp.ended_at ? exp.ended_at.slice(0, 10) : "";
-                document.getElementById("cancel-edit").style.display = "inline-block";
-
-                form.scrollIntoView({ behavior: "smooth" });
-            }
-
-            if (action === "delete") {
-                if (!confirm("Yakin ingin menghapus pengalaman ini?")) return;
-
-                await apiRequest(`${API_URL}${id}/`, "DELETE");
-                await loadExperiences(searchInput.value);
-            }
-        } catch (error) {
-            alert("Permintaan gagal: " + error.message);
-        }
-    });
-
-    function resetForm() {
-        form.reset();
-        editingId = null;
-        document.getElementById("form-title").textContent = "Tambah Pengalaman";
-        document.getElementById("cancel-edit").style.display = "none";
+        });
     }
 
-    document.getElementById("cancel-edit").addEventListener("click", resetForm);
+    function createElement(tag, className, text) {
+        const element = document.createElement(tag);
 
-    searchInput.addEventListener("input", () => {
-        loadExperiences(searchInput.value);
+        if (className) {
+            element.className = className;
+        }
+
+        if (text !== undefined) {
+            element.textContent = text;
+        }
+
+        return element;
+    }
+
+    function createExperienceCard(experience) {
+        const card = createElement("article", "experience-card");
+
+        if (experience.thumbnail) {
+            try {
+                const imageUrl = new URL(
+                    experience.thumbnail,
+                    window.location.origin
+                );
+
+                if (["http:", "https:"].includes(imageUrl.protocol)) {
+                    const image = document.createElement("img");
+                    image.src = imageUrl.href;
+                    image.alt = "Thumbnail " + experience.title;
+                    image.className = "experience-thumbnail";
+                    image.loading = "lazy";
+                    card.appendChild(image);
+                }
+            } catch (e) {
+                // Abaikan URL thumbnail yang tidak valid.
+            }
+        }
+
+        card.appendChild(
+            createElement("h3", "", experience.title)
+        );
+
+        card.appendChild(
+            createElement(
+                "span",
+                "experience-category",
+                experience.category
+            )
+        );
+
+        card.appendChild(
+            createElement(
+                "p",
+                "experience-description",
+                experience.description
+            )
+        );
+
+        const meta = createElement(
+            "div",
+            "experience-meta",
+            "Mulai: " + (
+                experience.started_at
+                    ? new Date(experience.started_at).toLocaleDateString("id-ID")
+                    : "-"
+            )
+        );
+
+        card.appendChild(meta);
+
+        const actions = createElement("div", "experience-actions");
+
+        if (isAuthenticated) {
+            const starButton = createElement(
+                "button",
+                "star-button" + (experience.is_starred ? " active" : ""),
+                (experience.is_starred ? "★" : "☆") +
+                    " " + experience.star_count
+            );
+
+            starButton.type = "button";
+            starButton.addEventListener("click", () => {
+                toggleStar(experience.id);
+            });
+
+            actions.appendChild(starButton);
+        } else {
+            actions.appendChild(
+                createElement(
+                    "span",
+                    "experience-meta",
+                    "★ " + experience.star_count
+                )
+            );
+        }
+
+        card.appendChild(actions);
+
+        return card;
+    }
+
+    async function loadExperiences() {
+        setLoading(true);
+        error.hidden = true;
+        empty.hidden = true;
+        container.replaceChildren();
+
+        try {
+            const query = searchInput.value.trim();
+            const url = new URL(AJAX_URL, window.location.origin);
+
+            if (query) {
+                url.searchParams.set("title", query);
+            }
+
+            const response = await fetch(url, {
+                method: "GET",
+                headers: {
+                    "X-Requested-With": "XMLHttpRequest"
+                }
+            });
+
+            if (!response.ok) {
+                throw new Error("Gagal mengambil data pengalaman.");
+            }
+
+            const experiences = await response.json();
+
+            if (!Array.isArray(experiences)) {
+                throw new Error("Format data pengalaman tidak sesuai.");
+            }
+
+            if (experiences.length === 0) {
+                empty.hidden = false;
+                return;
+            }
+
+            experiences.forEach(experience => {
+                container.appendChild(createExperienceCard(experience));
+            });
+
+        } catch (err) {
+            error.textContent = err.message;
+            error.hidden = false;
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    async function toggleStar(experienceId) {
+        try {
+            const response = await fetch(
+                `${STAR_URL}${experienceId}/star/`,
+                {
+                    method: "POST",
+                    headers: {
+                        "X-CSRFToken": getCookie("csrftoken"),
+                        "X-Requested-With": "XMLHttpRequest"
+                    },
+                    credentials: "same-origin"
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error(
+                    response.status === 403
+                        ? "Kamu tidak memiliki izin untuk melakukan aksi ini."
+                        : "Gagal memperbarui star."
+                );
+            }
+
+            await loadExperiences();
+            showToast("Star berhasil diperbarui.");
+
+        } catch (err) {
+            showToast(err.message, "error");
+        }
+    }
+
+    searchInput.addEventListener("input", function () {
+        clearTimeout(searchTimer);
+
+        searchTimer = setTimeout(() => {
+            loadExperiences();
+        }, 400);
     });
 
     loadExperiences();
+
+    if (!isSuperuser) {
+        return;
+    }
+
+    const openModalButton = document.getElementById("open-add-modal");
+    const closeModalButton = document.getElementById("close-add-modal");
+    const cancelButton = document.getElementById("cancel-add");
+    const submitButton = document.getElementById("submit-experience");
+
+    function openModal() {
+        modal.hidden = false;
+    }
+
+    function closeModal() {
+        modal.hidden = true;
+        form.reset();
+        clearErrors();
+    }
+
+    openModalButton.addEventListener("click", openModal);
+    closeModalButton.addEventListener("click", closeModal);
+    cancelButton.addEventListener("click", closeModal);
+
+    modal.addEventListener("click", function (event) {
+        if (event.target === modal) {
+            closeModal();
+        }
+    });
+
+    form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+
+        clearErrors();
+        submitButton.disabled = true;
+        submitButton.textContent = "Menyimpan...";
+
+        try {
+            const response = await fetch(AJAX_URL, {
+                method: "POST",
+                headers: {
+                    "X-CSRFToken": getCookie("csrftoken"),
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                body: new FormData(form),
+                credentials: "same-origin"
+            });
+
+            const result = await response.json();
+
+            if (response.status === 201) {
+                closeModal();
+                await loadExperiences();
+                showToast(result.message || "Pengalaman berhasil ditambahkan.");
+                return;
+            }
+
+            if (response.status === 400) {
+                displayFormErrors(result.errors);
+                showToast(
+                    result.message || "Periksa kembali data yang dimasukkan.",
+                    "error"
+                );
+                return;
+            }
+
+            if (response.status === 403) {
+                showToast(
+                    result.message || "Kamu tidak memiliki izin.",
+                    "error"
+                );
+                return;
+            }
+
+            throw new Error(result.message || "Terjadi kesalahan.");
+
+        } catch (err) {
+            showToast(err.message, "error");
+        } finally {
+            submitButton.disabled = false;
+            submitButton.textContent = "Simpan";
+        }
+    });
 });
 </script>
 {% endblock %}

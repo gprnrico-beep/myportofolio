@@ -6,7 +6,12 @@ from rest_framework.decorators import (
 )
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.authentication import SessionAuthentication
+from rest_framework.authentication import (
+    SessionAuthentication,
+    TokenAuthentication,
+)
+from rest_framework.authtoken.models import Token
+from rest_framework.authtoken.views import ObtainAuthToken
 
 from .models import Experience, Project
 from .serializers import ExperienceSerializer, ProjectSerializer
@@ -25,7 +30,7 @@ def get_experiences_queryset():
 
 
 @api_view(['GET', 'POST'])
-@authentication_classes([SessionAuthentication])
+@authentication_classes([TokenAuthentication, SessionAuthentication])
 @permission_classes([IsPortfolioOwnerOrEditorOrReadOnly])
 def project_list(request):
 
@@ -72,7 +77,7 @@ def project_list(request):
 
 
 @api_view(['GET', 'POST'])
-@authentication_classes([SessionAuthentication])
+@authentication_classes([TokenAuthentication, SessionAuthentication])
 @permission_classes([IsPortfolioOwnerOrEditorOrReadOnly])
 def experience_list(request):
 
@@ -118,7 +123,7 @@ def experience_list(request):
     )
 
 @api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
-@authentication_classes([SessionAuthentication])
+@authentication_classes([TokenAuthentication, SessionAuthentication])
 @permission_classes([IsPortfolioOwnerOrEditorOrReadOnly])
 def project_detail(request, project_id):
 
@@ -172,7 +177,7 @@ def project_detail(request, project_id):
     )
 
 @api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
-@authentication_classes([SessionAuthentication])
+@authentication_classes([TokenAuthentication, SessionAuthentication])
 @permission_classes([IsPortfolioOwnerOrEditorOrReadOnly])
 def experience_detail(request, experience_id):
 
@@ -223,7 +228,7 @@ def experience_detail(request, experience_id):
 
 
 @api_view(['POST'])
-@authentication_classes([SessionAuthentication])
+@authentication_classes([TokenAuthentication, SessionAuthentication])
 @permission_classes([IsAuthenticated])
 def project_star(request, project_id):
 
@@ -249,7 +254,7 @@ def project_star(request, project_id):
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 @api_view(['POST'])
-@authentication_classes([SessionAuthentication])
+@authentication_classes([TokenAuthentication, SessionAuthentication])
 @permission_classes([IsAuthenticated])
 def experience_star(request, experience_id):
 
@@ -273,3 +278,37 @@ def experience_star(request, experience_id):
     )
 
     return Response(serializer.data, status=status.HTTP_200_OK)
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([])
+def api_login(request):
+    serializer = ObtainAuthToken.serializer_class(
+        data=request.data,
+        context={'request': request}
+    )
+
+    serializer.is_valid(raise_exception=True)
+
+    user = serializer.validated_data['user']
+    token, created = Token.objects.get_or_create(user=user)
+
+    return Response({
+        'token': token.key,
+        'user_id': user.pk,
+        'username': user.username,
+    })
+
+
+@api_view(['POST'])
+@authentication_classes([
+    TokenAuthentication,
+])
+@permission_classes([IsAuthenticated])
+def api_logout(request):
+    request.user.auth_token.delete()
+
+    return Response(
+        {'detail': 'Successfully logged out.'},
+        status=status.HTTP_200_OK
+    )

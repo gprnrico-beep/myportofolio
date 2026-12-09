@@ -93,7 +93,7 @@ class ProjectAPITestCase(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_403_FORBIDDEN
+            status.HTTP_401_UNAUTHORIZED
         )
 
     # 5. Superuser dapat membuat project
@@ -204,7 +204,7 @@ class ProjectAPITestCase(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_403_FORBIDDEN
+            status.HTTP_401_UNAUTHORIZED
         )
 
     # 12. Pengguna yang login dapat menambah dan menghapus star
@@ -322,7 +322,7 @@ class ExperienceAPITestCase(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_403_FORBIDDEN
+            status.HTTP_401_UNAUTHORIZED
         )
         self.assertEqual(Experience.objects.count(), 1)
 
@@ -429,7 +429,7 @@ class ExperienceAPITestCase(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_403_FORBIDDEN
+            status.HTTP_401_UNAUTHORIZED
         )
 
     # 12. Pengguna login dapat menambah dan menghapus star

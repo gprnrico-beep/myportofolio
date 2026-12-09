@@ -6,6 +6,16 @@ app_name = 'api'
 
 urlpatterns = [
     path(
+        'auth/login/',
+        api_views.api_login,
+        name='api-login'
+    ),
+    path(
+        'auth/logout/',
+        api_views.api_logout,
+        name='api-logout'
+    ),
+    path(
         'projects/',
         api_views.project_list,
         name='project-list'
